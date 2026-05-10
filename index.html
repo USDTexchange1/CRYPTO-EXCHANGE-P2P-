@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>CRYPTO EXCHANGE P2P</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+/* --- RESET BÁSICO --- */
+*{margin:0;padding:0;box-sizing:border-box;}
+body{font-family:'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background:#0d1117; color:#fff; display:flex; justify-content:center; align-items:center; min-height:100vh;}
+a{color:#00bfff;text-decoration:none;}
+a:hover{text-decoration:underline;}
+
+/* --- CONTAINER PRINCIPAL --- */
+.container{background:#161b22; padding:30px; border-radius:15px; width:380px; box-shadow:0 0 20px rgba(0,191,255,0.4); transition:0.3s;}
+.container h2{text-align:center; color:#00bfff; margin-bottom:20px;}
+.container h3{color:#1db954; margin-bottom:15px; text-align:center;}
+
+/* --- INPUTS Y BOTONES --- */
+input, select{width:100%; padding:12px; margin:8px 0; border-radius:8px; border:none; outline:none; font-size:0.95em; transition:0.3s;}
+input:focus, select:focus{box-shadow:0 0 8px #00bfff; background:#1a1f28;}
+button{width:100%; padding:12px; border:none; border-radius:10px; background:#00bfff; color:#fff; font-size:1em; cursor:pointer; margin-top:10px; transition:0.3s;}
+button:hover{background:#0094d6;}
+.alert{color:#ff4d4d; font-size:0.85em; margin-top:5px; text-align:center;}
+.success{color:#00ff94; font-size:0.9em; margin-top:5px; text-align:center;}
+
+/* --- NOTIFICACIONES SUPERIORES --- */
+.notification{position:fixed; top:20px; right:20px; background:#00bfff; color:#fff; padding:15px 20px; border-radius:10px; box-shadow:0 0 15px rgba(0,191,255,0.5); display:none; font-weight:bold; z-index:9999;}
+
+/* --- PANTALLA PLATFORM --- */
+#platform{display:none;}
+#platform p, #platform label{margin:8px 0;}
+#platform span{font-weight:bold; color:#00ff94;}
+#platform button{margin-top:5px;}
+#direccionUSDT{color:#ffbf00; font-weight:bold; word-break:break-all;}
+
+/* --- ESTILO MODERNO EXTRA --- */
+::-webkit-input-placeholder{color:#888;}
+::-moz-placeholder{color:#888;}
+:-ms-input-placeholder{color:#888;}
+:-moz-placeholder{color:#888;}
+</style>
+</head>
+<body>
+
+<!-- --- NOTIFICACIONES --- -->
+<div class="notification" id="notificacion"></div>
+
+<!-- --- CONTENEDOR REGISTRO/LOGIN --- -->
+<div class="container" id="auth">
+<h2>CRYPTO EXCHANGE P2P</h2>
+
+<!-- REGISTRO -->
+<div id="registro">
+<h3>Registro</h3>
+<input type="text" id="nombre" placeholder="Nombre">
+<input type="text" id="apellido" placeholder="Apellido">
+<input type="email" id="email" placeholder="Correo electrónico">
+<input type="password" id="pass" placeholder="Contraseña">
+<input type="password" id="pass2" placeholder="Confirmar contraseña">
+<label>Fecha de nacimiento:</label>
+<input type="date" id="fechaNac">
+<div id="edadDisplay"></div>
+<div class="alert" id="alertReg"></div>
+<button id="btnRegistro">Registrar</button>
+<p>¿Ya tienes cuenta? <a href="#" id="toLogin">Inicia sesión</a></p>
+</div>
+
+<!-- LOGIN -->
+<div id="login" style="display:none;">
+<h3>Inicio de sesión</h3>
+<input type="email" id="loginEmail" placeholder="Correo electrónico">
+<input type="password" id="loginPass" placeholder="Contraseña">
+<div class="alert" id="alertLogin"></div>
+<button id="btnLogin">Iniciar sesión</button>
+<p>¿No tienes cuenta? <a href="#" id="toRegistro">Regístrate</a></p>
+</div>
+</div>
+
+<!-- PANTALLA PRINCIPAL PLATFORM -->
+<div class="container" id="platform">
+<h2>Bienvenido, <span id="userName"></span> ⚡</h2>
+<p>Obtén tu tarjeta virtual por solo <span>2 USDT</span>. Depósito mínimo para activación: <span>15 USDT</span>.</p>
+<p>Saldo acumulado: <span id="saldoAcum">0</span> USDT</p>
+
+<label>Monto a usar para tarjeta (15 al saldo disponible):</label>
+<input type="number" id="montoTarjeta" min="15">
+
+<label>Hash de transacción:</label>
+<input type="text" id="hashTx" placeholder="Pega tu hash aquí">
+
+<div class="alert" id="alertTarjeta"></div>
+<div class="success" id="successTarjeta"></div>
+
+<button id="btnSolicitar">Solicitar tarjeta</button>
+
+<p>Dirección USDT asignada: <span id="direccionUSDT">-</span></p>
+<p>Saldo tarjeta: <span id="saldoTarjeta">0</span> USDT</p>
+<p>Saldo restante: <span id="saldoRestante">0</span> USDT</p>
+</div>
+<script>
+// --- FUNCIONES AUXILIARES ---
+function mostrarNotificacion(mensaje, tipo="info"){
+    const noti = document.getElementById("notificacion");
+    noti.innerText = mensaje;
+    noti.style.background = tipo==="error" ? "#ff4d4d" : "#00bfff";
+    noti.style.display="block";
+    setTimeout(()=>{noti.style.display="none";},3000);
+}
+
+function calcularEdad(fechaNac){
+    const hoy = new Date();
+    const nac = new Date(fechaNac);
+    let edad = hoy.getFullYear() - nac.getFullYear();
+    const m = hoy.getMonth() - nac.getMonth();
+    if(m<0 || (m===0 && hoy.getDate()<nac.getDate())) edad--;
+    return edad;
+}
+
+// --- VARIABLES INPUTS ---
+const nombreInput = document.getElementById("nombre");
+const apellidoInput = document.getElementById("apellido");
+const emailInput = document.getElementById("email");
+const passInput = document.getElementById("pass");
+const pass2Input = document.getElementById("pass2");
+const fechaInput = document.getElementById("fechaNac");
+const alertReg = document.getElementById("alertReg");
+const edadDisplay = document.getElementById("edadDisplay");
+
+// --- MOSTRAR EDAD EN REGISTRO ---
+fechaInput.addEventListener("change",()=>{
+    if(!fechaInput.value) return;
+    const edad = calcularEdad(fechaInput.value);
+    edadDisplay.innerText = `Edad: ${edad} años`;
+    if(edad<18){
+        alertReg.innerText="No cumple los requisitos mínimos de edad.";
+        mostrarNotificacion("Debes ser mayor de 18 años para registrarte","error");
+    } else alertReg.innerText="";
+});
+
+// --- BOTÓN REGISTRO ---
+document.getElementById("btnRegistro").addEventListener("click", ()=>{
+    const nombre = nombreInput.value.trim();
+    const apellido = apellidoInput.value.trim();
+    const email = emailInput.value.trim();
+    const pass = passInput.value;
+    const pass2 = pass2Input.value;
+    const fecha = fechaInput.value;
+
+    // Validaciones
+    if(!nombre || !apellido || !email || !pass || !pass2 || !fecha){
+        alertReg.innerText="Completa todos los campos";
+        mostrarNotificacion("Completa todos los campos","error");
+        return;
+    }
+
+    const edad = calcularEdad(fecha);
+    if(edad<18){ 
+        alertReg.innerText="No cumple los requisitos mínimos de edad."; 
+        mostrarNotificacion("Debes ser mayor de 18 años","error");
+        return;
+    }
+
+    if(pass!==pass2){ 
+        alertReg.innerText="La contraseña no coincide."; 
+        mostrarNotificacion("Contraseña y confirmación no coinciden","error");
+        return;
+    }
+
+    // Guardar usuario en localStorage
+    const usuario = {nombre, apellido, email, pass, fecha, saldo:0, saldoTarjeta:0, saldoRestante:0};
+    localStorage.setItem("usuario", JSON.stringify(usuario));
+    alertReg.innerText="Registro verificado!";
+    mostrarNotificacion("Registro exitoso ✔️","success");
+
+    // Después de 1 seg, ir a login
+    setTimeout(()=>{
+        document.getElementById("registro").style.display="none";
+        document.getElementById("login").style.display="block";
+    },1000);
+});
+
+// --- LOGIN ---
+document.getElementById("btnLogin").addEventListener("click", ()=>{
+    const email = document.getElementById("loginEmail").value.trim();
+    const pass = document.getElementById("loginPass").value;
+    const alertLogin = document.getElementById("alertLogin");
+
+    const usuario = JSON.parse(localStorage.getItem("usuario"));
+    if(!usuario || usuario.email!==email || usuario.pass!==pass){
+        alertLogin.innerText="Correo o contraseña incorrectos.";
+        mostrarNotificacion("Correo o contraseña incorrectos","error");
+        return;
+    }
+
+    // Login exitoso
+    document.getElementById("auth").style.display="none";
+    document.getElementById("platform").style.display="block";
+    document.getElementById("userName").innerText=usuario.nombre;
+    document.getElementById("saldoAcum").innerText=usuario.saldo.toFixed(2);
+    document.getElementById("saldoTarjeta").innerText=usuario.saldoTarjeta.toFixed(2);
+    document.getElementById("saldoRestante").innerText=usuario.saldoRestante.toFixed(2);
+
+    mostrarNotificacion(`Bienvenido ${usuario.nombre}! ⚡`,"success");
+});
+
+// --- SWITCH REGISTRO / LOGIN ---
+document.getElementById("toLogin").addEventListener("click", ()=>{
+    document.getElementById("registro").style.display="none";
+    document.getElementById("login").style.display="block";
+});
+
+document.getElementById("toRegistro").addEventListener("click", ()=>{
+    document.getElementById("login").style.display="none";
+    document.getElementById("registro").style.display="block";
+});
+</script>
+<script>
+// --- DIRECCIONES USDT ALEATORIAS ---
+const direccionesUSDT = [
+    "0xc16db631b050b3b849E26B21e7557726F0cbd7B1",
+    "0x36cb393bE71C8AB6fAfFF606BcBd06368354EDFA",
+    "0x3670a0bFfb8b8A6D42177807F8dFd369A3995b9e"
+];
+const correoPlataforma = "criptochangep2p@gmail.com";
+
+// --- FUNCIÓN PARA OBTENER DIRECCIÓN ALEATORIA ---
+function direccionAleatoria(){
+    const index = Math.floor(Math.random()*direccionesUSDT.length);
+    return direccionesUSDT[index];
+}
+
+// --- FUNCIONES DE SALDO ---
+function actualizarPantallaSaldo(usuario){
+    document.getElementById("saldoAcum").innerText = usuario.saldo.toFixed(2);
+    document.getElementById("saldoTarjeta").innerText = usuario.saldoTarjeta.toFixed(2);
+    document.getElementById("saldoRestante").innerText = usuario.saldoRestante.toFixed(2);
+}
+
+// --- BOTÓN SOLICITAR TARJETA ---
+document.getElementById("btnSolicitar").addEventListener("click", ()=>{
+    let usuario = JSON.parse(localStorage.getItem("usuario"));
+    const montoInput = parseFloat(document.getElementById("montoTarjeta").value);
+    const hashTx = document.getElementById("hashTx").value.trim();
+    const alertTarjeta = document.getElementById("alertTarjeta");
+    const successTarjeta = document.getElementById("successTarjeta");
+
+    // VALIDACIONES
+    if(isNaN(montoInput)) { alertTarjeta.innerText="Ingresa un monto válido."; return;}
+    if(montoInput < 15) { alertTarjeta.innerText="Monto mínimo para tarjeta: 15 USDT."; return;}
+    if(montoInput > usuario.saldo) { alertTarjeta.innerText="Monto superior al saldo disponible."; return;}
+    if(!hashTx) { alertTarjeta.innerText="Debes ingresar el hash de la transacción."; return;}
+
+    alertTarjeta.innerText="";
+    
+    // CALCULO DE SALDO TARJETA Y RESTANTE
+    const costoTarjeta = 2;
+    const saldoTarjeta = montoInput - costoTarjeta;
+    const saldoRestante = usuario.saldo - montoInput;
+
+    usuario.saldoTarjeta = saldoTarjeta;
+    usuario.saldoRestante = saldoRestante;
+    usuario.saldo = saldoRestante; // se descuenta automáticamente
+    usuario.direccionAsignada = direccionAleatoria(); // asigna dirección USDT aleatoria
+
+    localStorage.setItem("usuario", JSON.stringify(usuario));
+    actualizarPantallaSaldo(usuario);
+
+    // Mostrar éxito
+    successTarjeta.innerText = `Tarjeta activada con éxito! Saldo tarjeta: ${saldoTarjeta.toFixed(2)} USDT`;
+    mostrarNotificacion("Tarjeta activada! 💳","success");
+
+    // REFLEJAR DIRECCIÓN USDT
+    document.getElementById("direccionUSDT").innerText = usuario.direccionAsignada;
+});
+
+// --- EJEMPLO DE DEPÓSITO SIMULADO ---
+function simularDeposito(cantidad){
+    let usuario = JSON.parse(localStorage.getItem("usuario"));
+    usuario.saldo += cantidad;
+    localStorage.setItem("usuario", JSON.stringify(usuario));
+    actualizarPantallaSaldo(usuario);
+    mostrarNotificacion(`Depósito de ${cantidad.toFixed(2)} USDT agregado! 💰`,"success");
+}
+
+// --- EJEMPLO: BOTÓN DE DEPÓSITO SIMULADO ---
+/*
+Para pruebas, puedes usar:
+simularDeposito(15); // Simula depósito de 15 USDT
+simularDeposito(20); // Simula depósito de 20 USDT
+*/
+
+// --- NOTA ---
+/*
+- Monto mínimo para solicitar tarjeta: 15 USDT
+- Costo de tarjeta: 2 USDT
+- Saldo tarjeta = monto elegido - 2
+- Saldo restante = saldo acumulado - monto elegido
+- Direcciones USDT se asignan aleatoriamente de la lista
+*/
+</script>
+<!-- ========================= -->
+<!-- PARTE 4 - CORREO GMAIL -->
+<!-- CRYPTO EXCHANGE P2P -->
+<!-- ========================= -->
+
+<script>
+
+// ======================================================
+// FUNCIÓN PARA VALIDAR HASH BSC / BEP20
+// ======================================================
+
+function validarHashBSC(hash){
+    const regex = /^0x([A-Fa-f0-9]{64})$/;
+    return regex.test(hash);
+}
+
+// ======================================================
+// FUNCIÓN PARA ABRIR GMAIL CON TEXTO AUTOMÁTICO
+// ======================================================
+
+function abrirCorreoSolicitud(){
+
+    let usuario = JSON.parse(localStorage.getItem("usuario"));
+
+    if(!usuario){
+        mostrarNotificacion("No se encontró el usuario","error");
+        return;
+    }
+
+    let montoElegido = parseFloat(document.getElementById("montoTarjeta").value);
+    let hash = document.getElementById("hashTx").value.trim();
+
+    // VALIDACIONES
+    if(isNaN(montoElegido)){
+        mostrarNotificacion("Ingresa un monto válido","error");
+        return;
+    }
+
+    if(montoElegido < 15){
+        mostrarNotificacion("El mínimo para solicitar tarjeta es 15 USDT","error");
+        return;
+    }
+
+    if(!hash){
+        mostrarNotificacion("Debes pegar el hash de transacción","error");
+        return;
+    }
+
+    if(!validarHashBSC(hash)){
+        mostrarNotificacion("Hash inválido para la red BEP20","error");
+        return;
+    }
+
+    // ======================================================
+    // DATOS DEL CORREO
+    // ======================================================
+
+    const destino = "criptochangep2p@gmail.com";
+
+    const asunto = encodeURIComponent(
+        "SOLICITUD DE ACTIVACIÓN DE TARJETA - CRYPTO EXCHANGE P2P"
+    );
+
+    const cuerpo = encodeURIComponent(
+
+`Hola equipo de CRYPTO EXCHANGE P2P,
+
+Deseo solicitar la activación de mi tarjeta virtual.
+
+==========================
+DATOS DEL USUARIO
+==========================
+
+Nombre: ${usuario.nombre}
+Apellido: ${usuario.apellido}
+Correo: ${usuario.email}
+
+==========================
+DETALLES DE LA ACTIVACIÓN
+==========================
+
+Monto seleccionado: ${montoElegido} USDT
+
+Costo de tarjeta: 2 USDT
+
+Saldo final de tarjeta: ${(montoElegido - 2).toFixed(2)} USDT
+
+Saldo restante en plataforma:
+${usuario.saldoRestante.toFixed(2)} USDT
+
+==========================
+HASH DE TRANSACCIÓN
+==========================
+
+${hash}
+
+==========================
+RED UTILIZADA
+==========================
+
+Binance Smart Chain (BEP20)
+
+==========================
+MENSAJE
+==========================
+
+Solicito la activación de mi tarjeta virtual y quedo atento a recibir los datos correspondientes.
+
+Muchas gracias.
+`
+    );
+
+    // ======================================================
+    // ABRIR GMAIL / APP DE CORREO
+    // ======================================================
+
+    window.location.href =
+    `mailto:${destino}?subject=${asunto}&body=${cuerpo}`;
+
+    mostrarNotificacion(
+        "Abriendo Gmail para enviar solicitud 📩",
+        "success"
+    );
+}
+
+// ======================================================
+// CREAR BOTÓN DINÁMICAMENTE
+// ======================================================
+
+const botonCorreo = document.createElement("button");
+
+botonCorreo.innerText =
+"Enviar solicitud de activación por Gmail";
+
+botonCorreo.style.marginTop = "15px";
+botonCorreo.style.background = "#1db954";
+botonCorreo.style.fontWeight = "bold";
+botonCorreo.style.fontSize = "15px";
+botonCorreo.style.boxShadow =
+"0 0 15px rgba(29,185,84,0.5)";
+
+botonCorreo.addEventListener("click", abrirCorreoSolicitud);
+
+// AGREGAR BOTÓN A LA PLATAFORMA
+document.getElementById("platform")
+.appendChild(botonCorreo);
+
+// ======================================================
+// MENSAJE DE BIENVENIDA EN PLATAFORMA
+// ======================================================
+
+const mensajeInfo = document.createElement("div");
+
+mensajeInfo.style.marginTop = "20px";
+mensajeInfo.style.padding = "15px";
+mensajeInfo.style.borderRadius = "12px";
+mensajeInfo.style.background = "#0f1720";
+mensajeInfo.style.boxShadow =
+"0 0 15px rgba(0,191,255,0.2)";
+mensajeInfo.style.fontSize = "14px";
+mensajeInfo.style.lineHeight = "1.6";
+
+mensajeInfo.innerHTML = `
+<b style="color:#00bfff;">
+💳 CRYPTO EXCHANGE P2P
+</b>
+
+<br><br>
+
+Obtén tu tarjeta virtual internacional y realiza compras online en diferentes plataformas y mercados internacionales.
+
+<br><br>
+
+✅ Depósito mínimo permitido:
+<b>5 USDT</b>
+
+<br>
+
+✅ Monto mínimo para solicitar tarjeta:
+<b>15 USDT</b>
+
+<br>
+
+✅ Costo de activación:
+<b>2 USDT</b>
+
+<br>
+
+✅ Red disponible:
+<b>BEP20 / Binance Smart Chain</b>
+
+<br><br>
+
+Después de enviar tu solicitud mediante Gmail,
+nuestro equipo revisará tu transacción y responderá con los datos de tu tarjeta virtual.
+
+<br><br>
+
+⚡ CRYPTO EXCHANGE P2P
+`;
+
+document.getElementById("platform")
+.appendChild(mensajeInfo);
+
+// ======================================================
+// EFECTO VISUAL DE CARGA
+// ======================================================
+
+window.addEventListener("load", ()=>{
+
+    mostrarNotificacion(
+        "CRYPTO EXCHANGE P2P cargado correctamente 🚀",
+        "success"
+    );
+
+});
+
+// ======================================================
+// PROTECCIÓN SIMPLE CONTRA RELOAD
+// ======================================================
+
+window.onbeforeunload = function(){
+    return "¿Seguro que deseas salir de la plataforma?";
+};
+
+</script>
+
+</body>
+</html>
